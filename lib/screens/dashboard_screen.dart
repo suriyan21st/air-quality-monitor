@@ -5,6 +5,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../providers/air_quality_provider.dart';
 import '../models/air_quality_data.dart';
+import '../services/fake_mqtt_service.dart';
 
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key});
@@ -28,14 +29,77 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Air Quality Monitor'),
+        title: Consumer<AirQualityProvider>(
+          builder: (context, provider, _) {
+            return Row(
+              children: [
+                const Text('Air Quality Monitor'),
+                if (provider.isTestMode) ...[
+                  SizedBox(width: 8.w),
+                  Container(
+                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+                    decoration: BoxDecoration(
+                      color: Colors.orange,
+                      borderRadius: BorderRadius.circular(12.r),
+                    ),
+                    child: Text(
+                      'TEST',
+                      style: TextStyle(
+                        fontSize: 10.sp,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            );
+          },
+        ),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        actions: [
+          // Test Mode Toggle
+          Consumer<AirQualityProvider>(
+            builder: (context, provider, _) {
+              return Row(
+                children: [
+                  Icon(
+                    provider.isTestMode ? Icons.science : Icons.sensors,
+                    size: 20.sp,
+                    color: provider.isTestMode ? Colors.orange : Colors.green,
+                  ),
+                  Switch(
+                    value: provider.isTestMode,
+                    onChanged: (value) {
+                      provider.setTestMode(value);
+                    },
+                    activeColor: Colors.orange,
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
       ),
       body: Consumer<AirQualityProvider>(
         builder: (context, provider, child) {
           final currentData = provider.currentData;
           if (currentData == null) {
-            return const Center(child: CircularProgressIndicator());
+            return Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const CircularProgressIndicator(),
+                  SizedBox(height: 16.h),
+                  Text(
+                    provider.isTestMode 
+                      ? 'Initializing test data...'
+                      : 'Waiting for sensor data...',
+                    style: TextStyle(fontSize: 14.sp, color: Colors.grey[600]),
+                  ),
+                ],
+              ),
+            );
           }
 
           return SingleChildScrollView(
@@ -44,6 +108,12 @@ class DashboardScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Test mode controls (only shown in test mode)
+                  if (provider.isTestMode) ...[
+                    _buildTestModeControls(context, provider),
+                    SizedBox(height: 16.h),
+                  ],
+                  
                   // Mask online status
                   Container(
                     padding: EdgeInsets.all(12.r),
@@ -65,13 +135,27 @@ class DashboardScreen extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                provider.isMaskOnline ? 'Mask Online' : 'Mask Offline',
-                                style: TextStyle(
-                                  fontSize: 16.sp,
-                                  fontWeight: FontWeight.bold,
-                                  color: provider.isMaskOnline ? Colors.green : Colors.red,
-                                ),
+                              Row(
+                                children: [
+                                  Text(
+                                    provider.isMaskOnline 
+                                      ? (provider.isTestMode ? 'Simulated Mask Online' : 'Mask Online')
+                                      : (provider.isTestMode ? 'Simulated Mask Offline' : 'Mask Offline'),
+                                    style: TextStyle(
+                                      fontSize: 16.sp,
+                                      fontWeight: FontWeight.bold,
+                                      color: provider.isMaskOnline ? Colors.green : Colors.red,
+                                    ),
+                                  ),
+                                  if (provider.isTestMode) ...[
+                                    SizedBox(width: 8.w),
+                                    Icon(
+                                      Icons.science,
+                                      size: 14.sp,
+                                      color: Colors.orange,
+                                    ),
+                                  ],
+                                ],
                               ),
                               if (provider.lastSeenTime != null) ...[
                                 SizedBox(height: 4.h),
@@ -103,6 +187,93 @@ class DashboardScreen extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildTestModeControls(BuildContext context, AirQualityProvider provider) {
+    return Container(
+      padding: EdgeInsets.all(12.r),
+      decoration: BoxDecoration(
+        color: Colors.orange.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: Colors.orange),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.science, color: Colors.orange, size: 20.sp),
+              SizedBox(width: 8.w),
+              Text(
+                'Test Mode Controls',
+                style: TextStyle(
+                  fontSize: 14.sp,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.orange[800],
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: 12.h),
+          Wrap(
+            spacing: 8.w,
+            runSpacing: 8.h,
+            children: [
+              _buildScenarioChip(context, provider, 'Normal', TestScenario.normalAir, Colors.green),
+              _buildScenarioChip(context, provider, 'Moderate', TestScenario.moderatePollution, Colors.orange),
+              _buildScenarioChip(context, provider, 'High', TestScenario.highPollution, Colors.red),
+              _buildScenarioChip(context, provider, '📈 Rising', TestScenario.risingPollution, Colors.deepOrange),
+              _buildScenarioChip(context, provider, '📉 Falling', TestScenario.fallingPollution, Colors.teal),
+              _buildScenarioChip(context, provider, '⚡ Spike', TestScenario.spikeEvent, Colors.purple),
+            ],
+          ),
+          if (provider.getRawMessage() != null) ...[
+            SizedBox(height: 12.h),
+            Container(
+              padding: EdgeInsets.all(8.r),
+              decoration: BoxDecoration(
+                color: Colors.grey[900],
+                borderRadius: BorderRadius.circular(8.r),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.terminal, color: Colors.greenAccent, size: 14.sp),
+                  SizedBox(width: 8.w),
+                  Expanded(
+                    child: Text(
+                      provider.getRawMessage() ?? '',
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 10.sp,
+                        color: Colors.greenAccent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScenarioChip(
+    BuildContext context,
+    AirQualityProvider provider,
+    String label,
+    TestScenario scenario,
+    Color color,
+  ) {
+    return ActionChip(
+      label: Text(
+        label,
+        style: TextStyle(fontSize: 11.sp, color: Colors.white),
+      ),
+      backgroundColor: color,
+      onPressed: () => provider.runTestScenario(scenario),
+    );
+  }
+
 
   Widget _buildCurrentStatus(AirQualityData data) {
     return Container(
