@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../providers/air_quality_provider.dart';
 import '../models/air_quality_data.dart';
 import '../services/fake_mqtt_service.dart';
@@ -25,6 +24,39 @@ class DashboardScreen extends StatelessWidget {
     }
   }
 
+  IconData _getModeIcon(ConnectionMode mode) {
+    switch (mode) {
+      case ConnectionMode.mqtt:
+        return Icons.wifi;
+      case ConnectionMode.bluetooth:
+        return Icons.bluetooth;
+      case ConnectionMode.test:
+        return Icons.science;
+    }
+  }
+
+  Color _getModeColor(ConnectionMode mode) {
+    switch (mode) {
+      case ConnectionMode.mqtt:
+        return Colors.blue;
+      case ConnectionMode.bluetooth:
+        return Colors.indigo;
+      case ConnectionMode.test:
+        return Colors.orange;
+    }
+  }
+
+  String _getModeName(ConnectionMode mode) {
+    switch (mode) {
+      case ConnectionMode.mqtt:
+        return 'MQTT';
+      case ConnectionMode.bluetooth:
+        return 'BLE';
+      case ConnectionMode.test:
+        return 'TEST';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -33,49 +65,115 @@ class DashboardScreen extends StatelessWidget {
           builder: (context, provider, _) {
             return Row(
               children: [
-                const Text('Air Quality Monitor'),
-                if (provider.isTestMode) ...[
-                  SizedBox(width: 8.w),
-                  Container(
-                    padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
-                    decoration: BoxDecoration(
-                      color: Colors.orange,
-                      borderRadius: BorderRadius.circular(12.r),
-                    ),
-                    child: Text(
-                      'TEST',
-                      style: TextStyle(
-                        fontSize: 10.sp,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
+                const Text('Air Quality'),
+                SizedBox(width: 8.w),
+                Container(
+                  padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+                  decoration: BoxDecoration(
+                    color: _getModeColor(provider.connectionMode),
+                    borderRadius: BorderRadius.circular(12.r),
+                  ),
+                  child: Text(
+                    _getModeName(provider.connectionMode),
+                    style: TextStyle(
+                      fontSize: 10.sp,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
                     ),
                   ),
-                ],
+                ),
               ],
             );
           },
         ),
         backgroundColor: Theme.of(context).colorScheme.inversePrimary,
         actions: [
-          // Test Mode Toggle
+          // Status message indicator
           Consumer<AirQualityProvider>(
             builder: (context, provider, _) {
-              return Row(
-                children: [
-                  Icon(
-                    provider.isTestMode ? Icons.science : Icons.sensors,
-                    size: 20.sp,
-                    color: provider.isTestMode ? Colors.orange : Colors.green,
+              return Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8.w),
+                child: Center(
+                  child: Container(
+                    constraints: BoxConstraints(maxWidth: 120.w),
+                    child: Text(
+                      provider.statusMessage,
+                      style: TextStyle(
+                        fontSize: 9.sp,
+                        color: Colors.grey[700],
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
-                  Switch(
-                    value: provider.isTestMode,
-                    onChanged: (value) {
-                      provider.setTestMode(value);
-                    },
-                    activeColor: Colors.orange,
+                ),
+              );
+            },
+          ),
+          // Connection Mode Selector
+          Consumer<AirQualityProvider>(
+            builder: (context, provider, _) {
+              return PopupMenuButton<ConnectionMode>(
+                icon: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _getModeIcon(provider.connectionMode),
+                      size: 20.sp,
+                      color: _getModeColor(provider.connectionMode),
+                    ),
+                    SizedBox(width: 4.w),
+                    Icon(
+                      Icons.arrow_drop_down,
+                      size: 16.sp,
+                    ),
+                  ],
+                ),
+                tooltip: 'Connection Mode',
+                onSelected: (ConnectionMode mode) {
+                  provider.setConnectionMode(mode);
+                },
+                itemBuilder: (BuildContext context) => <PopupMenuEntry<ConnectionMode>>[
+                  PopupMenuItem<ConnectionMode>(
+                    value: ConnectionMode.mqtt,
+                    child: ListTile(
+                      leading: Icon(Icons.wifi, color: Colors.blue),
+                      title: const Text('MQTT (WiFi)'),
+                      subtitle: const Text('ESP8266/ESP32 via WiFi'),
+                      selected: provider.connectionMode == ConnectionMode.mqtt,
+                    ),
+                  ),
+                  PopupMenuItem<ConnectionMode>(
+                    value: ConnectionMode.bluetooth,
+                    child: ListTile(
+                      leading: Icon(Icons.bluetooth, color: Colors.indigo),
+                      title: const Text('Bluetooth'),
+                      subtitle: const Text('ESP32 via BLE'),
+                      selected: provider.connectionMode == ConnectionMode.bluetooth,
+                    ),
+                  ),
+                  const PopupMenuDivider(),
+                  PopupMenuItem<ConnectionMode>(
+                    value: ConnectionMode.test,
+                    child: ListTile(
+                      leading: Icon(Icons.science, color: Colors.orange),
+                      title: const Text('Test Mode'),
+                      subtitle: const Text('Simulated data'),
+                      selected: provider.connectionMode == ConnectionMode.test,
+                    ),
                   ),
                 ],
+              );
+            },
+          ),
+          // Reconnect button
+          Consumer<AirQualityProvider>(
+            builder: (context, provider, _) {
+              return IconButton(
+                icon: Icon(Icons.refresh, size: 20.sp),
+                onPressed: () => provider.reconnect(),
+                tooltip: 'Reconnect',
               );
             },
           ),
